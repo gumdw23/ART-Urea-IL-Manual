@@ -52,24 +52,16 @@
   }
 
   function renderTop(root) {
-    const top = $(root, "div", "uil-topbar");
-    const titleWrap = $(top, "div", "uil-title-wrap");
+    const top = $(root, "div", "uil-commandbar");
+    const titleWrap = $(top, "div", "uil-commandbar-brand");
     $(titleWrap, "div", "uil-kicker", "ART · UREA IL");
     $(titleWrap, "h2", "uil-title", "Visual Library");
-    $(titleWrap, "div", "uil-subtitle", "Structure map · screening · synthesis route · experiment memory");
-    $(titleWrap, "span", "uil-public-badge", "PUBLIC VIEW");
 
-    const legend = $(top, "div", "uil-legend");
-    legendItem(legend, "Untested", "untested");
-    legendItem(legend, "PASS", "pass");
-    legendItem(legend, "FAIL", "fail");
-    legendItem(legend, "HIT", "hit");
-    $(legend, "span", "uil-route-legend", "→ actual synthesis");
-
-    const tabs = $(root, "div", "uil-tabs");
-    [["single", "Urea Single-Core"], ["double", "Urea Double-Core"], ["control", "Urea-Linker Control"]]
+    const tabs = $(top, "div", "uil-tabs uil-tabs-inline");
+    [["single", "Single"], ["double", "Double"], ["control", "Control"]]
       .forEach(([key, label]) => {
         const b = $(tabs, "button", `uil-tab${state.mode === key ? " active" : ""}`, label);
+        b.title = key === "single" ? "Urea Single-Core" : key === "double" ? "Urea Double-Core" : "Urea-Linker Control";
         b.onclick = () => {
           stopAnimation();
           state.mode = key;
@@ -78,14 +70,33 @@
         };
       });
 
-    const route = $(root, "div", "uil-project-route");
-    $(route, "span", "uil-project-route-title", "Actual project route");
-    (state.data.project?.routeHistory || []).forEach((step, i, arr) => {
-      const s = $(route, "span", `uil-project-route-step ${step.state || ""}`);
-      $(s, "strong", "", step.label || "");
-      if (step.detail) $(s, "span", "uil-project-route-detail", step.detail);
-      if (i < arr.length - 1) $(route, "span", "uil-project-route-arrow", "→");
-    });
+    const context = $(top, "div", "uil-commandbar-context");
+    const routes = state.data.project?.routeHistory || [];
+    const activeRoute = [...routes].reverse().find(step => step.state === "current" || step.state === "hit") || routes.at(-1);
+    if (routes.length) {
+      const routeDetails = $(context, "details", "uil-context-menu uil-route-menu");
+      const routeSummary = $(routeDetails, "summary", "uil-context-summary", `Route · ${activeRoute?.label || "history"}`);
+      if (activeRoute?.state) routeSummary.classList.add(activeRoute.state);
+      const route = $(routeDetails, "div", "uil-context-popover uil-project-route");
+      $(route, "div", "uil-project-route-title", "Actual project route");
+      routes.forEach((step, i) => {
+        const s = $(route, "div", `uil-route-history-row ${step.state || ""}`);
+        $(s, "span", "uil-route-history-index", String(i + 1).padStart(2, "0"));
+        const copy = $(s, "span", "uil-route-history-copy");
+        $(copy, "strong", "", step.label || "");
+        if (step.detail) $(copy, "span", "uil-project-route-detail", step.detail);
+      });
+    }
+
+    const legendDetails = $(context, "details", "uil-context-menu uil-legend-menu");
+    $(legendDetails, "summary", "uil-context-summary", "Status");
+    const legend = $(legendDetails, "div", "uil-context-popover uil-legend");
+    legendItem(legend, "Untested", "untested");
+    legendItem(legend, "PASS", "pass");
+    legendItem(legend, "FAIL", "fail");
+    legendItem(legend, "HIT", "hit");
+    $(legend, "span", "uil-route-legend", "→ actual synthesis");
+    $(context, "span", "uil-public-badge", "PUBLIC");
   }
 
   function render() {
@@ -116,27 +127,31 @@
     const cards = lib.cards || [];
     const mm = ensureMindmap(lib);
     const toolbar = $(root, "div", "uil-mindmap-toolbar");
-    const zoomGroup = $(toolbar, "div", "uil-zoom-group");
+    const cameraGroup = $(toolbar, "div", "uil-tool-group uil-tool-camera");
+    const zoomGroup = $(cameraGroup, "div", "uil-zoom-group");
     const zoomOut = $(zoomGroup, "button", "uil-zoom-btn", "−");
     const zoomLabel = $(zoomGroup, "button", "uil-zoom-label", `${Math.round(mm.zoom * 100)}%`);
     const zoomIn = $(zoomGroup, "button", "uil-zoom-btn", "+");
     const zoomFit = $(zoomGroup, "button", "uil-zoom-fit", "Fit");
 
-    const layoutButton = $(toolbar, "button",
+    const layoutGroup = $(toolbar, "div", "uil-tool-group uil-tool-layout");
+    const layoutButton = $(layoutGroup, "button",
       `uil-layout-mode ${mm.layoutFrozen ? "frozen" : "auto"}`,
-      mm.layoutFrozen ? "📌 Frozen · manual move" : "◉ Auto layout");
+      mm.layoutFrozen ? "📌 Frozen" : "◉ Auto layout");
     state.layoutButton = layoutButton;
 
-    const relationLabel = $(toolbar, "label", "uil-check");
+    const relationLabel = $(layoutGroup, "label", "uil-check");
     const relationToggle = $(relationLabel, "input");
     relationToggle.type = "checkbox";
     relationToggle.checked = mm.showRelationEdges !== false;
-    $(relationLabel, "span", "", "Structure links");
+    $(relationLabel, "span", "", "Links");
 
-    const resetBtn = $(toolbar, "button", "uil-view-btn", "Reset layout");
-    const printBtn = $(toolbar, "button", "uil-view-btn uil-vector-pdf-btn", "Vector PDF · A3");
+    const actionGroup = $(toolbar, "div", "uil-tool-group uil-tool-actions");
+    const resetBtn = $(actionGroup, "button", "uil-view-btn", "Reset");
+    resetBtn.title = "Reset layout";
+    const printBtn = $(actionGroup, "button", "uil-view-btn uil-vector-pdf-btn", "PDF · A3");
     printBtn.title = "현재 Manual map만 A3 landscape 한 장에 맞춰 벡터 PDF로 인쇄합니다.";
-    $(toolbar, "span", "uil-public-note", "read-only · drag / zoom / highlight enabled");
+    $(toolbar, "span", "uil-public-note", "read-only · drag · zoom · highlight");
 
     const shell = $(root, "div", "uil-mindmap-shell");
     const world = $(shell, "div", "uil-mindmap-world");
@@ -327,7 +342,7 @@
   function updateLayoutButton(mm) {
     if (!state.layoutButton) return;
     state.layoutButton.className = `uil-layout-mode ${mm.layoutFrozen ? "frozen" : "auto"}`;
-    state.layoutButton.textContent = mm.layoutFrozen ? "📌 Frozen · manual move" : "◉ Auto layout";
+    state.layoutButton.textContent = mm.layoutFrozen ? "📌 Frozen" : "◉ Auto layout";
   }
 
   function renderCard(parent, card) {

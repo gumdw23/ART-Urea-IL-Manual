@@ -310,3 +310,102 @@ button{cursor:pointer;border:1px solid #d0d5dd;border-radius:7px;background:#fff
   .uil-vector-print-stage .uil-edge.actual{filter:none!important}
   .uil-vector-print-stage .uil-map-card-node,.uil-vector-print-stage .uil-map-source{break-inside:avoid}
 }
+
+/* v0.8 Design Brain: Canvas Pro + restrained Liquid Glass + concentric geometry */
+@media screen{
+.uil-root{
+  --uil-radius-command:20px;--uil-radius-group:14px;--uil-radius-control:10px;
+  --uil-glass:rgba(255,255,255,.84);--uil-glass-border:rgba(255,255,255,.72);
+  --uil-ui-font:Inter,"Pretendard Variable","Segoe UI Variable",system-ui,sans-serif;
+  font-family:var(--uil-ui-font);
+}
+.uil-commandbar{
+  position:relative;z-index:40;display:flex;align-items:center;gap:10px;
+  min-height:50px;margin:0 0 6px;padding:6px 8px 6px 12px;
+  border:1px solid var(--uil-glass-border);border-radius:var(--uil-radius-command);
+  background:var(--uil-glass);backdrop-filter:saturate(135%) blur(16px);-webkit-backdrop-filter:saturate(135%) blur(16px);
+  box-shadow:0 7px 28px rgba(15,23,42,.065),inset 0 1px 0 rgba(255,255,255,.72);
+}
+.uil-commandbar-brand{display:flex;align-items:baseline;gap:7px;min-width:max-content}
+.uil-commandbar .uil-kicker{font-size:9px;font-weight:700;letter-spacing:.08em;color:#667085}
+.uil-commandbar .uil-title{font-size:17px;line-height:1.1;font-weight:650;letter-spacing:-.012em}
+.uil-tabs-inline{
+  position:static;top:auto;z-index:auto;display:flex;gap:2px;margin:0;padding:3px;
+  border:1px solid rgba(148,163,184,.16);border-radius:var(--uil-radius-group);
+  background:rgba(248,250,252,.72);overflow:visible;
+}
+.uil-tabs-inline .uil-tab{
+  min-height:28px!important;padding:4px 10px!important;border:0!important;border-radius:10px!important;
+  font-size:11px!important;font-weight:600;letter-spacing:-.006em;color:#667085;
+}
+.uil-tabs-inline .uil-tab.active{
+  color:#101828;background:rgba(255,255,255,.92)!important;border:0!important;
+  box-shadow:0 1px 4px rgba(15,23,42,.07),inset 0 0 0 1px rgba(148,163,184,.12);
+}
+.uil-commandbar-context{margin-left:auto;display:flex;align-items:center;gap:5px;min-width:0}
+.uil-context-menu{position:relative}
+.uil-context-menu>summary{list-style:none}.uil-context-menu>summary::-webkit-details-marker{display:none}
+.uil-context-summary{
+  display:flex;align-items:center;height:28px;padding:0 10px;border:1px solid rgba(148,163,184,.18);
+  border-radius:14px;background:rgba(255,255,255,.68);font-size:10.5px;font-weight:550;color:#475467;
+  cursor:pointer;white-space:nowrap;user-select:none;
+}
+.uil-context-summary.current,.uil-context-summary.hit{color:#2563eb;font-weight:650}
+.uil-context-popover{
+  position:absolute;right:0;top:34px;z-index:80;min-width:max-content;max-width:min(640px,80vw);
+  padding:8px 10px;border:1px solid var(--uil-glass-border);border-radius:14px;
+  background:rgba(255,255,255,.94);backdrop-filter:saturate(135%) blur(18px);-webkit-backdrop-filter:saturate(135%) blur(18px);
+  box-shadow:0 14px 36px rgba(15,23,42,.14),inset 0 1px 0 rgba(255,255,255,.8);
+}
+.uil-context-popover.uil-legend{display:flex;gap:9px;align-items:center;flex-wrap:wrap;font-size:10px}
+.uil-context-popover.uil-project-route{margin:0;display:flex;gap:5px;align-items:center;flex-wrap:wrap;overflow:visible;background:rgba(255,255,255,.94)}
+.uil-public-badge{font-weight:700;letter-spacing:.06em;border-radius:999px;background:rgba(255,255,255,.72)}
+.uil-mindmap-toolbar{
+  position:relative;z-index:30;display:flex;align-items:center;gap:5px;min-height:38px;margin:0 0 6px;padding:4px 6px;
+  border:1px solid var(--uil-glass-border);border-radius:18px;background:rgba(255,255,255,.80);
+  backdrop-filter:saturate(130%) blur(14px);-webkit-backdrop-filter:saturate(130%) blur(14px);
+  box-shadow:0 5px 20px rgba(15,23,42,.055),inset 0 1px 0 rgba(255,255,255,.65);
+}
+.uil-tool-group{display:flex;align-items:center;gap:4px;padding-right:7px;margin-right:2px;border-right:1px solid rgba(148,163,184,.20)}
+.uil-tool-group:last-of-type{border-right:0;padding-right:0;margin-right:0}
+.uil-zoom-group{border-right:0;margin-right:0;padding-right:0}
+.uil-mindmap-toolbar button,.uil-mindmap-toolbar select{
+  min-height:28px!important;height:28px!important;border-radius:var(--uil-radius-control)!important;
+  font-size:10.5px!important;font-weight:550!important;
+}
+.uil-mindmap-toolbar .uil-check{font-size:10.5px;font-weight:520;margin-left:0;padding:0 4px;white-space:nowrap}
+.uil-mindmap-toolbar .uil-public-note{margin-left:auto;padding-right:4px;font-size:9px;font-weight:500;color:#98a2b3}
+.uil-mindmap-shell{
+  border-radius:16px;background-color:#f8fafc;
+  box-shadow:inset 0 0 0 1px rgba(148,163,184,.05);
+}
+.uil-map-source,.uil-card,.uil-card-face{border-radius:12px}
+.uil-map-source{box-shadow:0 2px 8px rgba(16,24,40,.07)}
+.uil-card-face{box-shadow:0 2px 7px rgba(16,24,40,.06)}
+.uil-map-source-structure{border-radius:8px}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .uil-commandbar,.uil-mindmap-toolbar,.uil-context-popover{background:#fff}
+}
+@media(max-width:900px){
+  .uil-commandbar{gap:6px;overflow-x:auto}.uil-commandbar-brand{position:sticky;left:0;background:rgba(255,255,255,.92);z-index:2;padding-right:4px}
+  .uil-commandbar-context{margin-left:0}.uil-public-badge{display:none}
+}
+}
+
+@media screen{
+.uil-context-popover.uil-project-route{
+  min-width:380px;width:min(520px,78vw);max-width:min(520px,78vw);
+  max-height:min(520px,68vh);overflow:auto;display:flex;flex-direction:column;align-items:stretch;gap:2px;
+  padding:10px;white-space:normal;
+}
+.uil-project-route-title{padding:2px 5px 6px;font-size:10px;font-weight:700;letter-spacing:.02em}
+.uil-route-history-row{display:grid;grid-template-columns:28px minmax(0,1fr);gap:7px;align-items:start;padding:6px;border-radius:10px}
+.uil-route-history-row:hover{background:rgba(148,163,184,.08)}
+.uil-route-history-index{font-family:var(--font-monospace);font-size:9px;color:#98a2b3;padding-top:1px}
+.uil-route-history-copy{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0;font-size:10px;line-height:1.3}
+.uil-route-history-copy strong{font-weight:650;color:#344054}
+.uil-route-history-row.hit .uil-route-history-copy strong{color:#b45309}
+.uil-route-history-row.current{background:rgba(37,99,235,.07)}
+.uil-route-history-row.current .uil-route-history-copy strong{color:#2563eb}
+.uil-route-history-copy .uil-project-route-detail{color:#667085;overflow-wrap:anywhere}
+}
