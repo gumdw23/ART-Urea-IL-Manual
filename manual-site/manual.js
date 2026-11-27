@@ -5,6 +5,10 @@
   const state = {
     data: null,
     mode: "single",
+    views:{single:"manual",double:"manual",control:"manual"}, query:"", actualOnly:false,
+    buildQuery:"", bucket:"ALL", sortKey:"bucket", sortDir:1, compare:new Map(),
+    inspectorWidth:365, selected:null, dock:null, divider:null, historyOpen:false, dark:false,
+    zooms:{building:1,single:1,double:1,control:1},
     focus: null,
     animation: null,
     nodes: new Map(),
@@ -38,7 +42,7 @@
     mode === "double" ? "Urea Double-Core" : "Urea-Linker Control";
 
   const cardId = (card) => card.uid || card.id;
-  const clampZoom = (z) => Math.max(0.15, Math.min(2, Math.round(z * 100) / 100));
+  const clampZoom = (z) => Math.max(0.04, Math.min(2, Math.round(z * 100) / 100));
 
   function stopAnimation() {
     if (state.animation) cancelAnimationFrame(state.animation);
@@ -52,62 +56,248 @@
   }
 
   function renderTop(root) {
-    const top = $(root, "div", "uil-commandbar");
-    const titleWrap = $(top, "div", "uil-commandbar-brand");
-    $(titleWrap, "div", "uil-kicker", "ART · UREA IL");
-    $(titleWrap, "h2", "uil-title", "Visual Library");
-
-    const tabs = $(top, "div", "uil-tabs uil-tabs-inline");
-    [["single", "Single"], ["double", "Double"], ["control", "Control"]]
-      .forEach(([key, label]) => {
-        const b = $(tabs, "button", `uil-tab${state.mode === key ? " active" : ""}`, label);
-        b.title = key === "single" ? "Urea Single-Core" : key === "double" ? "Urea Double-Core" : "Urea-Linker Control";
-        b.onclick = () => {
-          stopAnimation();
-          state.mode = key;
-          state.focus = null;
-          render();
-        };
-      });
-
-    const context = $(top, "div", "uil-commandbar-context");
-    const routes = state.data.project?.routeHistory || [];
-    const activeRoute = [...routes].reverse().find(step => step.state === "current" || step.state === "hit") || routes.at(-1);
-    if (routes.length) {
-      const routeDetails = $(context, "details", "uil-context-menu uil-route-menu");
-      const routeSummary = $(routeDetails, "summary", "uil-context-summary", `Route · ${activeRoute?.label || "history"}`);
-      if (activeRoute?.state) routeSummary.classList.add(activeRoute.state);
-      const route = $(routeDetails, "div", "uil-context-popover uil-project-route");
-      $(route, "div", "uil-project-route-title", "Actual project route");
-      routes.forEach((step, i) => {
-        const s = $(route, "div", `uil-route-history-row ${step.state || ""}`);
-        $(s, "span", "uil-route-history-index", String(i + 1).padStart(2, "0"));
-        const copy = $(s, "span", "uil-route-history-copy");
-        $(copy, "strong", "", step.label || "");
-        if (step.detail) $(copy, "span", "uil-project-route-detail", step.detail);
+    const top = $(root,"div","uil-topbar");
+    const brand = $(top,"div","uil-title-wrap");
+    $(brand,"div","uil-brand-mark","IL").setAttribute("aria-hidden","true");
+    const titles = $(brand,"div","uil-brand-titles");
+    $(titles,"div","uil-kicker","ART RESEARCH");
+    $(titles,"h2","uil-title","Urea IL Library");
+    const tabs = $(top,"nav","uil-tabs"); tabs.setAttribute("aria-label","Library navigation");
+    [["building","Building Blocks"],["single","Single-Core"],["double","Double-Core"],["control","Linker Control"]].forEach(([key,label])=>{
+      const b=$(tabs,"button","uil-tab"+(state.mode===key?" active":""),label);
+      b.setAttribute("aria-current",state.mode===key?"page":"false");
+      b.onclick=()=>{state.mode=key;state.focus=null;render()};
+    });
+    const actions=$(top,"div","uil-top-actions");
+    const legend=$(actions,"div","uil-legend");
+    [["Untested","untested"],["PASS","pass"],["FAIL","fail"],["HIT","hit"]].forEach(([label,key])=>legendItem(legend,label,key));
+    $(legend,"span","uil-route-legend","→ actual synthesis");
+    $(actions,"span","uil-public-badge","READ ONLY");
+    const theme=$(actions,"button","uil-web-theme",state.dark?"Light":"Dark");
+    theme.onclick=()=>{state.dark=!state.dark;document.documentElement.classList.toggle("theme-dark",state.dark);theme.textContent=state.dark?"Light":"Dark"};
+    if(state.mode!=="building"){
+      const h=$(root,"details","uil-history");
+      h.open=state.historyOpen;h.ontoggle=()=>{state.historyOpen=h.open};
+      $(h,"summary","uil-history-summary","Project route history");
+      const route=$(h,"div","uil-project-route");
+      (state.data.project?.routeHistory||[]).forEach((step,i)=>{
+        if(i)$(route,"span","uil-project-route-arrow","→");
+        const s=$(route,"span","uil-project-route-step "+(step.state||""));
+        $(s,"strong","",step.label);if(step.detail)$(s,"span","uil-project-route-detail",step.detail);
       });
     }
-
-    const legendDetails = $(context, "details", "uil-context-menu uil-legend-menu");
-    $(legendDetails, "summary", "uil-context-summary", "Status");
-    const legend = $(legendDetails, "div", "uil-context-popover uil-legend");
-    legendItem(legend, "Untested", "untested");
-    legendItem(legend, "PASS", "pass");
-    legendItem(legend, "FAIL", "fail");
-    legendItem(legend, "HIT", "hit");
-    $(legend, "span", "uil-route-legend", "→ actual synthesis");
-    $(context, "span", "uil-public-badge", "PUBLIC");
   }
-
-  function render() {
-    stopAnimation();
-    app.innerHTML = "";
-    const root = $(app, "div", "uil-root uil-manual-active");
+  const displayId=c=>c.displayId||c.targetId||c.id||"—";
+  const val=v=>v===undefined||v===null||v===""?"—":String(v);
+  const statusOf=c=>["untested","pass","fail","hit"].includes(c.screening)?c.screening:"untested";
+  const buildingFields=[["bucket","Bucket"],["chemical","Chemical"],["role","Role"],["formula","Formula"],["mw","MW"],["supplier","Supplier / Catalog"],["tier","Tier"],["smiles","SMILES"]];
+  const noteFields=[["physicalState","Physical state / 물성"],["reactionObservation","Reaction observation / 반응 특이사항"],["analysis","Analysis / 분석 결과"],["byproducts","Byproducts / 부산물"],["purification","Purification / 정제"],["memo","Free memo / 메모"]];
+  function drawStructure(parent,source){
+    // SVG is displayed in image context; it cannot execute embedded scripts.
+    if(!source){$(parent,"span","uil-no-structure","No structure");return}
+    const img=$(parent,"img","uil-molecule-img");img.alt="Molecular structure";img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(source);
+  }
+  function button(parent,label,fn,cls="uil-view-btn"){
+    const b=$(parent,"button",cls,label);b.type="button";b.onclick=fn;return b;
+  }
+  function choice(parent,label,items,current,fn){
+    const sel=$(parent,"select","uil-select");sel.setAttribute("aria-label",label);
+    items.forEach(([k,v])=>{const o=$(sel,"option","",v);o.value=k});sel.value=current;sel.onchange=()=>fn(sel.value);return sel;
+  }
+  function heading(body,title,sub){
+    const h=$(body,"div","uil-library-heading");$(h,"h2","",title);$(h,"span","",sub);
+  }
+  function render(){
+    stopAnimation();app.replaceChildren();state.selected=null;state.nodes=new Map();
+    const isMap=state.mode!=="building"&&state.views[state.mode]==="manual";
+    const root=$(app,"main","uil-root"+(isMap?" uil-manual-active":""));
     renderTop(root);
-    const body = $(root, "div", "uil-body");
-    const host = $(body, "div", "uil-library-host uil-manual-host");
-    renderManual(host);
+    const workspace=$(root,"div","uil-workspace");
+    workspace.style.setProperty("--uil-inspector-width",state.inspectorWidth+"px");
+    const body=$(workspace,"div","uil-body");
+    const divider=$(workspace,"div","uil-inspector-divider");divider.hidden=true;divider.tabIndex=0;
+    divider.setAttribute("role","separator");divider.setAttribute("aria-label","Resize detail panel");divider.setAttribute("aria-orientation","vertical");
+    const resize=w=>{state.inspectorWidth=Math.max(300,Math.min(560,workspace.clientWidth-300,w));workspace.style.setProperty("--uil-inspector-width",state.inspectorWidth+"px");divider.setAttribute("aria-valuenow",state.inspectorWidth)};
+    divider.onkeydown=e=>{if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();resize(state.inspectorWidth+(e.key==="ArrowLeft"?24:-24))}};
+    divider.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();divider.setPointerCapture(e.pointerId);const x=e.clientX,w=state.inspectorWidth;divider.onpointermove=ev=>resize(w+x-ev.clientX);divider.onpointerup=divider.onpointercancel=()=>{divider.onpointermove=null}};
+    state.dock=$(workspace,"aside","uil-inspector");state.dock.hidden=true;state.dock.setAttribute("aria-label","Read-only detail inspector");state.divider=divider;
+    if(state.mode==="building")renderBuilding(body);
+    else renderLibrary(body);
   }
+  function compareKey(kind,item){return kind==="building"?"b:"+state.data.buildingBlocks.indexOf(item):"l:"+cardId(item)}
+  function compareToggle(kind,item,checked){
+    const k=compareKey(kind,item);
+    if(checked){if(state.compare.size>=4)return false;state.compare.set(k,{kind,item})}else state.compare.delete(k);
+    return true;
+  }
+  function compareBar(parent){
+    const bar=$(parent,"div","uil-compare-bar");
+    const count=$(bar,"span","",state.compare.size+" selected");
+    const show=button(bar,"Compare",()=>openCompare());
+    const clear=button(bar,"Clear",()=>{state.compare.clear();render()});
+    count.setAttribute("role","status");
+    const sync=()=>{count.textContent=state.compare.size+" selected";show.disabled=state.compare.size<2;clear.disabled=!state.compare.size;document.querySelectorAll("[data-compare-key]").forEach(cb=>cb.checked=state.compare.has(cb.dataset.compareKey))};
+    state.updateCompare=sync;sync();return bar;
+  }
+  function comparisonCheck(parent,kind,item){
+    const label=$(parent,"label","uil-check uil-compare-check");
+    const cb=$(label,"input");cb.type="checkbox";cb.checked=state.compare.has(compareKey(kind,item));cb.setAttribute("aria-label","Compare "+(item.chemical||displayId(item)));
+    cb.dataset.compareKey=compareKey(kind,item);cb.onclick=e=>e.stopPropagation();
+    cb.onchange=()=>{if(!compareToggle(kind,item,cb.checked)){cb.checked=false;state.updateCompare?.();return}state.updateCompare?.()};
+    return cb;
+  }
+  function openCompare(){
+    if(state.compare.size<2)return;
+    const dialog=$(document.body,"dialog","uil-compare-dialog");
+    const header=$(dialog,"div","uil-compare-heading");$(header,"h2","","Compare selected structures");button(header,"Close",()=>dialog.close());
+    const selected=[...state.compare.values()];
+    const wrap=$(dialog,"div","uil-compare-scroll");
+    const table=$(wrap,"table","uil-compare-table");const tr=$(table,"tr");$(tr,"th","","Property");
+    selected.forEach(({item})=>{const th=$(tr,"th");$(th,"div","",item.chemical||displayId(item));drawStructure($(th,"div","uil-compare-structure"),item.svg)});
+    const props=[["bucket","Bucket"],["core","Core"],["tailCode","Tail"],["role","Role"],["reaction","Reaction"],["formula","Formula"],["mw","MW"],["screening","Screening"],["actualSynthesis","Actual synthesis"],["supplier","Supplier / Catalog"],["tier","Tier"],["smiles","SMILES"]];
+    props.forEach(([key,label])=>{if(!selected.some(({item})=>item[key]!==undefined))return;const row=$(table,"tr");$(row,"th","",label);selected.forEach(({item})=>$(row,"td",key==="smiles"?"uil-mono":"",typeof item[key]==="boolean"?(item[key]?"Yes":"No"):val(item[key])))});
+    dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
+  }
+  function addZoom(toolbar,target,viewport,key){
+    const group=$(toolbar,"div","uil-zoom-group");
+    const apply=z=>{state.zooms[key]=Math.max(.25,Math.min(1.75,Math.round(z*100)/100));target().style.zoom=state.zooms[key];label.textContent=Math.round(state.zooms[key]*100)+"%"};
+    const minus=button(group,"−",()=>apply(state.zooms[key]-.1),"uil-zoom-btn");
+    const label=button(group,"100%",()=>apply(1),"uil-zoom-label");
+    const plus=button(group,"+",()=>apply(state.zooms[key]+.1),"uil-zoom-btn");
+    const fit=button(group,"Fit",()=>{target().style.zoom="1";apply(Math.min(1,viewport().clientWidth/Math.max(1,target().scrollWidth)))},"uil-zoom-fit");
+    minus.setAttribute("aria-label","Zoom out");plus.setAttribute("aria-label","Zoom in");label.setAttribute("aria-label","Reset zoom");fit.setAttribute("aria-label","Fit view");
+    viewport().addEventListener("wheel",e=>{if(!e.ctrlKey)return;e.preventDefault();apply(state.zooms[key]+(e.deltaY<0?.1:-.1))},{passive:false});apply(state.zooms[key]);
+  }
+  function renderBuilding(body){
+    const blocks=state.data.buildingBlocks||[];
+    heading(body,"Building Blocks",blocks.length+" registered materials");
+    const toolbar=$(body,"div","uil-toolbar");
+    const search=$(toolbar,"input","uil-search");search.type="search";search.placeholder="Chemical / role / SMILES / supplier";search.setAttribute("aria-label","Search building blocks");search.value=state.buildQuery;
+    const bucket=choice(toolbar,"Building block category",[["ALL","All categories"],...Array.from(new Set(blocks.map(b=>b.bucket))).filter(Boolean).map(b=>[b,b])],state.bucket,v=>{state.bucket=v;draw()});
+    const count=$(toolbar,"span","uil-count");count.setAttribute("role","status");
+    compareBar(toolbar);
+    const wrap=$(body,"div","uil-table-wrap"),table=$(wrap,"table","uil-table");
+    const thead=$(table,"thead"),hr=$(thead,"tr"),tbody=$(table,"tbody");
+    $(hr,"th","","Compare");$(hr,"th","","Structure");
+    buildingFields.forEach(([key,label])=>{const th=$(hr,"th");th.dataset.key=key;button(th,label,()=>{if(state.sortKey===key)state.sortDir*=-1;else{state.sortKey=key;state.sortDir=1}draw()},"uil-sort-header")});
+    addZoom(toolbar,()=>table,()=>wrap,"building");
+    const draw=()=>{
+      tbody.replaceChildren();
+      const q=state.buildQuery.trim().toLowerCase();
+      const rows=blocks.filter(b=>(state.bucket==="ALL"||b.bucket===state.bucket)&&(!q||buildingFields.some(([k])=>String(b[k]??"").toLowerCase().includes(q))));
+      rows.sort((a,b)=>state.sortDir*(typeof a[state.sortKey]==="number"&&typeof b[state.sortKey]==="number"?a[state.sortKey]-b[state.sortKey]:String(a[state.sortKey]??"").localeCompare(String(b[state.sortKey]??""),undefined,{numeric:true})));
+      hr.querySelectorAll("[data-key]").forEach(th=>th.setAttribute("aria-sort",th.dataset.key===state.sortKey?(state.sortDir===1?"ascending":"descending"):"none"));
+      count.textContent=rows.length+" of "+blocks.length+" building blocks";
+      if(!rows.length){const td=$( $(tbody,"tr"),"td","uil-empty-state","No matching building blocks.");td.colSpan=10}
+      rows.forEach(b=>{
+        const row=$(tbody,"tr");comparisonCheck($(row,"td"),"building",b);
+        drawStructure($(row,"td","uil-mini-structure"),b.svg);
+        buildingFields.forEach(([key])=>{const td=$(row,"td",key==="smiles"?"uil-mono":"");if(key==="chemical")button(td,val(b[key]),()=>openDetails(b,null,"building"),"uil-text-action");else td.textContent=val(b[key])});
+      });
+    };
+    search.oninput=()=>{state.buildQuery=search.value;draw()};
+    draw();
+  }
+  function renderLibrary(body){
+    const lib=getLib(),cards=lib.cards||[],view=state.views[state.mode];
+    heading(body,modeLabel(),cards.length+" candidate lipids");
+    const toolbar=$(body,"div","uil-toolbar");
+    choice(toolbar,"View mode",[["manual","Manual"],["matrix","Core × Tail"],["reaction","Reaction"],["carbon","Tail C"],["screening","Screening"]],view,v=>{state.views[state.mode]=v;render()});
+    const search=$(toolbar,"input","uil-search");search.type="search";search.placeholder="Search lipid / core / tail";search.setAttribute("aria-label","Search lipids");search.value=state.query;
+    const label=$(toolbar,"label","uil-check");const actual=$(label,"input");actual.type="checkbox";actual.checked=state.actualOnly;$(label,"span","","Synthesized only");
+    const count=$(toolbar,"span","uil-count");count.setAttribute("role","status");
+    compareBar(toolbar);
+    const host=$(body,"div","uil-library-host "+(view==="manual"?"uil-manual-host":"uil-standard-host"));
+    const draw=()=>{
+      stopAnimation();closeDetails();host.replaceChildren();
+      const q=state.query.trim().toLowerCase();
+      const filtered=cards.filter(c=>(!state.actualOnly||c.actualSynthesis)&&(!q||[displayId(c),c.core,c.tailCode,c.reaction,c.smiles].some(v=>String(v??"").toLowerCase().includes(q))));
+      count.textContent=filtered.length+" of "+cards.length+" lipids";
+      if(!filtered.length){$(host,"div","uil-empty-state","No matching lipids.");return}
+      if(view==="manual")renderManual(host,filtered);
+      else if(view==="matrix")renderMatrix(host,filtered);
+      else renderGrouped(host,filtered,view);
+    };
+    if(view!=="manual")addZoom(toolbar,()=>host,()=>body,state.mode);
+    let timer;search.oninput=()=>{state.query=search.value;clearTimeout(timer);timer=setTimeout(()=>{if(host.isConnected)draw()},150)};
+    actual.onchange=()=>{state.actualOnly=actual.checked;draw()};
+    draw();
+  }
+  function renderMatrix(root,cards){
+    const tails=state.data.tails||[],cores=getLib().cores||[];
+    const scroll=$(root,"div","uil-matrix-scroll"),grid=$(scroll,"div","uil-matrix");
+    grid.style.gridTemplateColumns="190px repeat("+tails.length+", 220px)";
+    $(grid,"div","uil-corner",modeLabel());
+    tails.forEach(t=>{const h=$(grid,"div","uil-tail-head");$(h,"div","uil-tail-code",t.code);$(h,"div","uil-tail-name",t.name);$(h,"div","uil-tail-meta",t.reaction+" · C"+t.carbon)});
+    cores.forEach(core=>{
+      const h=$(grid,"div","uil-core-head");$(h,"div","uil-core-code",core.code||"U1");$(h,"div","uil-core-name",core.name||"");if(core.arm)$(h,"div","uil-core-meta",core.arm);
+      tails.forEach(t=>{
+        const cell=$(grid,"div","uil-matrix-cell"),matches=cards.filter(c=>c.core===(core.code||"U1")&&c.tailCode===t.code);
+        if(!matches.length)$(cell,"div","uil-empty-cell","—");
+        else matches.forEach(c=>{const wrap=$(cell,"div","uil-route-wrap"+(c.actualSynthesis?" active":""));$(wrap,"div","uil-route-arrow","→");renderCard(wrap,c)});
+      });
+    });
+  }
+  function renderGrouped(root,cards,view){
+    const group=new Map();
+    const ordered=[...cards].sort((a,b)=>view==="carbon"?(a.tailCarbon||0)-(b.tailCarbon||0):String(a.core).localeCompare(String(b.core))||(a.tailCarbon||0)-(b.tailCarbon||0));
+    ordered.forEach(c=>{const k=view==="reaction"?val(c.reaction):view==="carbon"?"C"+val(c.tailCarbon):statusOf(c).toUpperCase();if(!group.has(k))group.set(k,[]);group.get(k).push(c)});
+    group.forEach((list,key)=>{const section=$(root,"section","uil-group");$(section,"h3","uil-group-title",key+" · "+list.length);const grid=$(section,"div","uil-card-grid");list.forEach(c=>renderCard($(grid,"div","uil-free-wrap"),c))});
+  }
+  function closeDetails(){
+    if(state.selected){state.selected.classList.remove("flipped");state.selected.querySelector(".uil-front")?.setAttribute("aria-expanded","false")}
+    state.selected=null;
+    if(state.dock){state.dock.replaceChildren();state.dock.hidden=true}if(state.divider)state.divider.hidden=true;
+  }
+  function openDetails(item,shell,kind="lipid"){
+    if(shell&&state.selected===shell){closeDetails();return}
+    closeDetails();state.selected=shell;
+    if(shell){shell.classList.add("flipped");shell.querySelector(".uil-front").setAttribute("aria-expanded","true")}
+    const dock=state.dock;dock.hidden=false;state.divider.hidden=false;
+    const back=$(dock,"div","uil-card-face uil-back");
+    const head=$(back,"div","uil-back-head"),title=$(head,"div","uil-detail-title");
+    $(title,"span","uil-detail-kicker",kind==="building"?"BUILDING BLOCK · READ ONLY":"LIPID DETAILS · READ ONLY");
+    $(title,"strong","",item.chemical||displayId(item));
+    button(head,"×",()=>{closeDetails();shell?.querySelector(".uil-front")?.focus()},"uil-back-btn").setAttribute("aria-label","Close details");
+    const nav=$(back,"nav","uil-detail-nav"),body=$(back,"div","uil-back-body");
+    const meta=$(body,"div","uil-back-meta");drawStructure($(meta,"div","uil-detail-structure"),item.svg);
+    const facts=$(meta,"div","uil-detail-facts");
+    const fields=kind==="building"?buildingFields.filter(([k])=>k!=="smiles"&&k!=="chemical"):[["targetId","Identity"],["core","Core"],["tailCode","Tail"],["reaction","Reaction"],["mw","MW"]];
+    fields.forEach(([k,label])=>{const row=$(facts,"div","uil-detail-fact");$(row,"span","",label);$(row,"strong","",val(item[k]||(k==="targetId"?displayId(item):null)))});
+    if(kind==="lipid"){
+      const samples=(item.sampleHistory||[]).map(x=>x.sampleId).filter(Boolean);
+      if(samples.length){const row=$(facts,"div","uil-detail-fact");$(row,"span","","Samples");$(row,"strong","",samples.join(", "))}
+      $(body,"h3","uil-detail-section","Screening & synthesis").id="section-status";
+      readOnlyField(body,"Screening",statusOf(item).toUpperCase());readOnlyField(body,"Actual synthesis",item.actualSynthesis?"Yes":"No");
+      $(body,"h3","uil-detail-section","Experiment record").id="section-notes";
+      noteFields.forEach(([key,label])=>readOnlyNote(body,label,item.notes?.[key]||"—"));
+    }
+    $(body,"h3","uil-detail-section","Structure").id="section-smiles";readOnlyNote(body,"SMILES",val(item.smiles),true);
+    const links=[["Overview",".uil-back-meta"],...(kind==="lipid"?[["Screening","#section-status"],["Notes","#section-notes"]]:[]),["SMILES","#section-smiles"]];
+    links.forEach(([label,selector])=>button(nav,label,()=>{const t=body.querySelector(selector);body.scrollTop+=t.getBoundingClientRect().top-body.getBoundingClientRect().top-10}));
+    const cmp=$(body,"div","uil-detail-section");comparisonCheck(cmp,kind,item);$(cmp,"span",""," Add to comparison (up to 4)");
+    back.addEventListener("wheel",e=>e.stopPropagation(),{passive:true});
+    back.addEventListener("keydown",e=>{if(e.key==="Escape"){closeDetails();shell?.querySelector(".uil-front")?.focus()}});
+  }
+  function renderCard(parent,card){
+    const shell=$(parent,"div","uil-card status-"+statusOf(card));
+    const inner=$(shell,"div","uil-flip-inner"),front=$(inner,"div","uil-card-face uil-front");
+    front.tabIndex=0;front.setAttribute("role","button");front.setAttribute("aria-label","Open "+displayId(card));front.setAttribute("aria-expanded","false");
+    const h=$(front,"div","uil-card-id");$(h,"span","uil-id-text",displayId(card));$(h,"span","uil-card-open","↗");
+    drawStructure($(front,"div","uil-structure"),card.svg);
+    $(front,"div","uil-card-spec",[card.core,card.tailCode,card.mw?"MW "+card.mw:""].filter(Boolean).join(" / "));
+    const foot=$(front,"div","uil-card-footer");$(foot,"span","uil-status-chip",statusOf(card).toUpperCase());if(card.actualSynthesis)$(foot,"span","uil-actual-chip","SYNTH");
+    front.onclick=e=>{if(front.dataset.justDragged==="1"){front.dataset.justDragged="0";return}e.stopPropagation();openDetails(card,shell)};
+    front.onkeydown=e=>{if(e.target===front&&["Enter"," "].includes(e.key)){e.preventDefault();openDetails(card,shell)}};
+    return front;
+  }
+  function readOnlyField(parent,label,value){
+    const row=$(parent,"div","uil-detail-fact");$(row,"span","",label);$(row,"strong","",value);
+  }
+  function readOnlyNote(parent,label,value,mono=false){
+    const box=$(parent,"div","uil-note-field");$(box,"label","",label);$(box,"div","uil-readonly-value"+(mono?" uil-mono":""),value||"—");
+  }
+
 
   function ensureMindmap(lib) {
     if (!lib.mindmap) lib.mindmap = {};
@@ -115,24 +305,24 @@
     if (!mm.positions) mm.positions = {};
     if (!Array.isArray(mm.edges)) mm.edges = [];
     if (typeof mm.showRelationEdges !== "boolean") mm.showRelationEdges = true;
-    if (typeof mm.layoutFrozen !== "boolean") mm.layoutFrozen = true;
+    if (!mm._viewerInitialized) { mm.layoutFrozen = true; mm._viewerInitialized = true; }
     if (typeof mm.zoom !== "number") mm.zoom = 1;
     if (typeof mm.panX !== "number") mm.panX = 24;
     if (typeof mm.panY !== "number") mm.panY = 24;
     return mm;
   }
 
-  function renderManual(root) {
+  function renderManual(root, cards) {
     const lib = getLib();
-    const cards = lib.cards || [];
     const mm = ensureMindmap(lib);
-    const toolbar = $(root, "div", "uil-mindmap-toolbar");
+    const toolbar = $(root, "div", "uil-toolbar uil-mindmap-toolbar");
     const cameraGroup = $(toolbar, "div", "uil-tool-group uil-tool-camera");
     const zoomGroup = $(cameraGroup, "div", "uil-zoom-group");
     const zoomOut = $(zoomGroup, "button", "uil-zoom-btn", "−");
     const zoomLabel = $(zoomGroup, "button", "uil-zoom-label", `${Math.round(mm.zoom * 100)}%`);
     const zoomIn = $(zoomGroup, "button", "uil-zoom-btn", "+");
     const zoomFit = $(zoomGroup, "button", "uil-zoom-fit", "Fit");
+    zoomOut.setAttribute("aria-label","Zoom out");zoomIn.setAttribute("aria-label","Zoom in");zoomLabel.setAttribute("aria-label","Reset zoom");zoomFit.setAttribute("aria-label","Fit map");
 
     const layoutGroup = $(toolbar, "div", "uil-tool-group uil-tool-layout");
     const layoutButton = $(layoutGroup, "button",
@@ -148,10 +338,10 @@
 
     const actionGroup = $(toolbar, "div", "uil-tool-group uil-tool-actions");
     const resetBtn = $(actionGroup, "button", "uil-view-btn", "Reset");
-    resetBtn.title = "Reset layout";
+    resetBtn.title = "Reset this browser session layout";
     const printBtn = $(actionGroup, "button", "uil-view-btn uil-vector-pdf-btn", "PDF · A3");
     printBtn.title = "현재 Manual map만 A3 landscape 한 장에 맞춰 벡터 PDF로 인쇄합니다.";
-    $(toolbar, "span", "uil-public-note", "read-only · drag · zoom · highlight");
+    $(toolbar, "span", "uil-public-note", "Session-only layout · drag · zoom · highlight");
 
     const shell = $(root, "div", "uil-mindmap-shell");
     const world = $(shell, "div", "uil-mindmap-world");
@@ -240,7 +430,7 @@
       $(el, "div", "uil-map-source-name", core.name || src?.name || core.code);
       if (src?.svg) {
         const structure = $(el, "div", "uil-map-source-structure");
-        structure.innerHTML = src.svg;
+        drawStructure(structure,src.svg);
       }
       addNode(id, "core", pos, el, 190, src?.svg ? 150 : 90);
       bindNodeDrag(el, id, mm, nodes, svg, lib, false);
@@ -256,7 +446,7 @@
       $(el, "div", "uil-map-source-meta", `${tail.reaction} · C${tail.carbon}`);
       if (tail.svg) {
         const structure = $(el, "div", "uil-map-source-structure");
-        structure.innerHTML = tail.svg;
+        drawStructure(structure,tail.svg);
       }
       addNode(id, "tail", pos, el, 190, tail.svg ? 160 : 84);
       bindNodeDrag(el, id, mm, nodes, svg, lib, false);
@@ -343,66 +533,6 @@
     if (!state.layoutButton) return;
     state.layoutButton.className = `uil-layout-mode ${mm.layoutFrozen ? "frozen" : "auto"}`;
     state.layoutButton.textContent = mm.layoutFrozen ? "📌 Frozen" : "◉ Auto layout";
-  }
-
-  function renderCard(parent, card) {
-    const shell = $(parent, "div", `uil-card status-${card.screening || "untested"}`);
-    const inner = $(shell, "div", "uil-flip-inner");
-    const front = $(inner, "div", "uil-card-face uil-front");
-    $(front, "div", "uil-card-id", card.displayId || card.targetId || card.id);
-    const structure = $(front, "div", "uil-structure");
-    structure.innerHTML = card.svg || "";
-
-    front.onclick = (e) => {
-      if (front.dataset.justDragged === "1") {
-        front.dataset.justDragged = "0";
-        return;
-      }
-      e.stopPropagation();
-      shell.classList.add("flipped");
-    };
-
-    const back = $(inner, "div", "uil-card-face uil-back uil-readonly-back");
-    const head = $(back, "div", "uil-back-head");
-    $(head, "strong", "", card.displayId || card.targetId || card.id);
-    $(head, "span", "uil-public-badge", "READ ONLY");
-
-    const samples = (card.sampleHistory || []).map(x => x.sampleId).filter(Boolean).join(", ");
-    const meta = [card.targetId || card.candidateKey || "", card.core, card.tailCode, card.reaction,
-      card.mw ? `MW ${card.mw}` : "", samples ? `Sample: ${samples}` : ""].filter(Boolean).join(" · ");
-    $(back, "div", "uil-back-meta", meta);
-    readOnlyField(back, "Screening", (card.screening || "untested").toUpperCase());
-    readOnlyField(back, "Actual synthesis", card.actualSynthesis ? "YES" : "NO");
-    const notes = card.notes || {};
-    [["physicalState", "Physical state / 물성"],
-     ["reactionObservation", "Reaction observation / 반응 특이사항"],
-     ["analysis", "Analysis / 분석 결과"],
-     ["byproducts", "Byproducts / 부산물"],
-     ["purification", "Purification / 정제"],
-     ["memo", "Free memo / 메모"]].forEach(([key, label]) => {
-      if (notes[key]) readOnlyNote(back, label, notes[key]);
-    });
-    if (card.smiles) readOnlyNote(back, "SMILES", card.smiles, true);
-
-    back.onclick = (e) => {
-      e.stopPropagation();
-      shell.classList.remove("flipped");
-    };
-    return front;
-  }
-
-  function readOnlyField(parent, label, value) {
-    const row = $(parent, "div", "uil-field-row");
-    $(row, "label", "", label);
-    $(row, "span", "", value || "—");
-  }
-
-  function readOnlyNote(parent, label, value, mono = false) {
-    const box = $(parent, "div", mono ? "uil-smiles-box" : "uil-note-field");
-    $(box, "label", "", label);
-    const ta = $(box, "textarea", mono ? "uil-smiles" : "");
-    ta.readOnly = true;
-    ta.value = value || "";
   }
 
   function bindSourceFocus(el, nodeId, lib, nodes, svg) {
@@ -632,7 +762,7 @@
     const contentH = Math.max(1, maxY - minY);
     const usableW = Math.max(200, shell.clientWidth - 28);
     const usableH = Math.max(200, shell.clientHeight - 28);
-    const fit = clampZoom(Math.min(usableW / contentW, usableH / contentH));
+    const fit = clampZoom(Math.floor(100 * Math.min(usableW / contentW, usableH / contentH)) / 100);
     mm.zoom = fit;
     mm.panX = (shell.clientWidth - contentW * fit) / 2 - minX * fit;
     mm.panY = (shell.clientHeight - contentH * fit) / 2 - minY * fit;
@@ -731,9 +861,11 @@
       const response = await fetch("./manual-data.json", { cache: "no-store" });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       state.data = await response.json();
+      if(!state.data||!state.data.singleCore)throw Error("Published library data is missing");
+      state.data.buildingBlocks=Array.isArray(state.data.buildingBlocks)?state.data.buildingBlocks:[];
       render();
     } catch (err) {
-      app.innerHTML = `<div style="padding:24px;font-family:Arial,sans-serif"><h2>UREA Manual failed to load</h2><pre>${String(err)}</pre></div>`;
+      app.replaceChildren();const box=$(app,"div","uil-error");$(box,"h2","","UREA Manual failed to load");$(box,"p","",String(err));button(box,"Retry",init);
     }
   }
 
